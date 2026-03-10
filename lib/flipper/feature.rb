@@ -118,7 +118,12 @@ module Flipper
           actors: actors
         )
 
-        if open_gate = gates.detect { |gate| gate.open?(context) }
+        # Check if explicitly disabled first
+        disabled_gates = [gate(:disabled_actor), gate(:disabled_group)]
+        if disabled_gates.any? { |gate| gate&.blocks?(context) }
+          payload[:gate_name] = :explicitly_disabled
+          false
+        elsif open_gate = gates.detect { |gate| gate.open?(context) }
           payload[:gate_name] = open_gate.name
           true
         else
@@ -250,14 +255,88 @@ module Flipper
       disable Types::PercentageOfActors.new(0)
     end
 
+    # Public: Explicitly disables a feature for an actor, creating an exception
+    # even if the feature is otherwise enabled for that actor.
+    #
+    # actor - a Flipper::Types::Actor instance or an object that responds
+    #         to flipper_id.
+    #
+    # Returns result of enable for the disabled_actor gate.
+    def explicitly_disable_actor(actor)
+      wrapped_actor = Types::Actor.wrap(actor)
+      gate = gate(:disabled_actor)
+      instrument(:enable) do |payload|
+        adapter.add self
+        payload[:gate_name] = gate.name
+        payload[:thing] = wrapped_actor
+        adapter.enable self, gate, wrapped_actor
+      end
+    end
+
+    # Public: Explicitly disables a feature for a group, creating an exception
+    # even if the feature is otherwise enabled for that group.
+    #
+    # group - a Flipper::Types::Group instance or a String or Symbol name of a
+    #         registered group.
+    #
+    # Returns result of enable for the disabled_group gate.
+    def explicitly_disable_group(group)
+      wrapped_group = Types::Group.wrap(group)
+      gate = gate(:disabled_group)
+      instrument(:enable) do |payload|
+        adapter.add self
+        payload[:gate_name] = gate.name
+        payload[:thing] = wrapped_group
+        adapter.enable self, gate, wrapped_group
+      end
+    end
+
+    # Public: Removes explicit disable for an actor.
+    #
+    # actor - a Flipper::Types::Actor instance or an object that responds
+    #         to flipper_id.
+    #
+    # Returns result of disable for the disabled_actor gate.
+    def remove_explicitly_disabled_actor(actor)
+      wrapped_actor = Types::Actor.wrap(actor)
+      gate = gate(:disabled_actor)
+      instrument(:disable) do |payload|
+        adapter.add self
+        payload[:gate_name] = gate.name
+        payload[:thing] = wrapped_actor
+        adapter.disable self, gate, wrapped_actor
+      end
+    end
+
+    # Public: Removes explicit disable for a group.
+    #
+    # group - a Flipper::Types::Group instance or a String or Symbol name of a
+    #         registered group.
+    #
+    # Returns result of disable for the disabled_group gate.
+    def remove_explicitly_disabled_group(group)
+      wrapped_group = Types::Group.wrap(group)
+      gate = gate(:disabled_group)
+      instrument(:disable) do |payload|
+        adapter.add self
+        payload[:gate_name] = gate.name
+        payload[:thing] = wrapped_group
+        adapter.disable self, gate, wrapped_group
+      end
+    end
+
     # Public: Returns state for feature (:on, :off, or :conditional).
     def state
       values = gate_values
       boolean = gate(:boolean)
       non_boolean_gates = gates - [boolean]
 
+      # Check if there are explicitly disabled actors or groups
+      has_explicitly_disabled = !values.disabled_actors.empty? || !values.disabled_groups.empty?
+
       if values.boolean || values.percentage_of_time == 100
-        :on
+        # If fully enabled but has explicitly disabled actors/groups, it's conditional
+        has_explicitly_disabled ? :conditional : :on
       elsif non_boolean_gates.detect { |gate| gate.enabled?(values.send(gate.key)) }
         :conditional
       else
@@ -300,6 +379,20 @@ module Flipper
     # Returns Set of Flipper::Types::Group instances.
     def disabled_groups
       Flipper.groups - enabled_groups
+    end
+
+    # Public: Get actors explicitly disabled for this feature.
+    #
+    # Returns Set of String flipper_id's.
+    def explicitly_disabled_actors
+      disabled_actors_value
+    end
+
+    # Public: Get groups explicitly disabled for this feature.
+    #
+    # Returns Set of Flipper::Types::Group instances.
+    def explicitly_disabled_groups
+      disabled_groups_value.map { |name| Flipper.group(name) }.to_set
     end
 
     def expression
@@ -346,6 +439,20 @@ module Flipper
     # Returns Integer greater than or equal to 0 and less than or equal to 100.
     def percentage_of_time_value
       gate_values.percentage_of_time
+    end
+
+    # Public: Get the adapter value for the disabled actors gate.
+    #
+    # Returns Set of String flipper_id's.
+    def disabled_actors_value
+      gate_values.disabled_actors
+    end
+
+    # Public: Get the adapter value for the disabled groups gate.
+    #
+    # Returns Set of String group names.
+    def disabled_groups_value
+      gate_values.disabled_groups
     end
 
     # Public: Get the gates that have been enabled for the feature.
@@ -413,6 +520,8 @@ module Flipper
         percentage_of_actors: Gates::PercentageOfActors.new,
         percentage_of_time: Gates::PercentageOfTime.new,
         group: Gates::Group.new,
+        disabled_actor: Gates::DisabledActor.new,
+        disabled_group: Gates::DisabledGroup.new,
       }.freeze
     end
 

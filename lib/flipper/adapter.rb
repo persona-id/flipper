@@ -12,6 +12,8 @@ module Flipper
           boolean: nil,
           groups: Set.new,
           actors: Set.new,
+          disabled_actors: Set.new,
+          disabled_groups: Set.new,
           expression: nil,
           percentage_of_actors: nil,
           percentage_of_time: nil,

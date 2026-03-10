@@ -77,6 +77,32 @@ RSpec.describe Flipper::GateValues do
     end
   end
 
+  {
+    nil => Set.new,
+    '' => Set.new,
+    Set.new([1, 2]) => Set.new([1, 2]),
+    [1, 2] => Set.new([1, 2]),
+  }.each do |value, expected|
+    context "with #{value.inspect} disabled_actors" do
+      it "returns #{expected}" do
+        expect(described_class.new(disabled_actors: value).disabled_actors).to eq(expected)
+      end
+    end
+  end
+
+  {
+    nil => Set.new,
+    '' => Set.new,
+    Set.new([:admins, :preview_features]) => Set.new([:admins, :preview_features]),
+    [:admins, :preview_features] => Set.new([:admins, :preview_features]),
+  }.each do |value, expected|
+    context "with #{value.inspect} disabled_groups" do
+      it "returns #{expected}" do
+        expect(described_class.new(disabled_groups: value).disabled_groups).to eq(expected)
+      end
+    end
+  end
+
   it 'raises argument error for percentage of time value that cannot be converted to an integer' do
     expect do
       described_class.new(percentage_of_time: ['asdf'])
@@ -98,6 +124,18 @@ RSpec.describe Flipper::GateValues do
   it 'raises argument error for groups value that cannot be converted to a set' do
     expect do
       described_class.new(groups: 'asdf')
+    end.to raise_error(ArgumentError, %("asdf" cannot be converted to a set))
+  end
+
+  it 'raises argument error for disabled_actors value that cannot be converted to a set' do
+    expect do
+      described_class.new(disabled_actors: 'asdf')
+    end.to raise_error(ArgumentError, %("asdf" cannot be converted to a set))
+  end
+
+  it 'raises argument error for disabled_groups value that cannot be converted to a set' do
+    expect do
+      described_class.new(disabled_groups: 'asdf')
     end.to raise_error(ArgumentError, %("asdf" cannot be converted to a set))
   end
 end

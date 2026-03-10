@@ -129,7 +129,7 @@ RSpec.describe Flipper::Feature do
       instance.gates.each do |gate|
         expect(gate).to be_a(Flipper::Gate)
       end
-      expect(instance.gates.size).to be(6)
+      expect(instance.gates.size).to be(8)
     end
   end
 
@@ -392,6 +392,52 @@ RSpec.describe Flipper::Feature do
       end
     end
 
+    context 'fully on with explicitly disabled actors' do
+      before do
+        subject.enable
+        subject.explicitly_disable_actor Flipper::Actor.new('actor1')
+      end
+
+      it 'returns :conditional' do
+        expect(subject.state).to be(:conditional)
+      end
+
+      it 'returns false for on?' do
+        expect(subject.on?).to be(false)
+      end
+
+      it 'returns false for off?' do
+        expect(subject.off?).to be(false)
+      end
+
+      it 'returns true for conditional?' do
+        expect(subject.conditional?).to be(true)
+      end
+    end
+
+    context 'fully on with explicitly disabled groups' do
+      before do
+        subject.enable
+        subject.explicitly_disable_group 'admins'
+      end
+
+      it 'returns :conditional' do
+        expect(subject.state).to be(:conditional)
+      end
+
+      it 'returns false for on?' do
+        expect(subject.on?).to be(false)
+      end
+
+      it 'returns false for off?' do
+        expect(subject.off?).to be(false)
+      end
+
+      it 'returns true for conditional?' do
+        expect(subject.conditional?).to be(true)
+      end
+    end
+
     context 'percentage of time set to 100' do
       before do
         subject.enable_percentage_of_time 100
@@ -411,6 +457,29 @@ RSpec.describe Flipper::Feature do
 
       it 'returns false for conditional?' do
         expect(subject.conditional?).to be(false)
+      end
+    end
+
+    context 'percentage of time set to 100 with explicitly disabled actors' do
+      before do
+        subject.enable_percentage_of_time 100
+        subject.explicitly_disable_actor Flipper::Actor.new('actor1')
+      end
+
+      it 'returns :conditional' do
+        expect(subject.state).to be(:conditional)
+      end
+
+      it 'returns false for on?' do
+        expect(subject.on?).to be(false)
+      end
+
+      it 'returns false for off?' do
+        expect(subject.off?).to be(false)
+      end
+
+      it 'returns true for conditional?' do
+        expect(subject.conditional?).to be(true)
       end
     end
 
@@ -1214,6 +1283,8 @@ RSpec.describe Flipper::Feature do
               :boolean,
               :group,
               :expression,
+              :disabled_actor,
+              :disabled_group,
             ])
 
       expect(subject.disabled_gate_names.to_set).to eq(Set[
@@ -1221,7 +1292,183 @@ RSpec.describe Flipper::Feature do
               :boolean,
               :group,
               :expression,
+              :disabled_actor,
+              :disabled_group,
             ])
+    end
+  end
+
+  describe "explicit disabling" do
+    let(:actor) { Flipper::Actor.new("User;1") }
+    let(:other_actor) { Flipper::Actor.new("User;2") }
+    let(:group) { Flipper.register(:admins) { |actor| actor.admin? } }
+
+    describe "#explicitly_disable_actor" do
+      it "adds actor to disabled actors" do
+        subject.explicitly_disable_actor(actor)
+        expect(subject.explicitly_disabled_actors).to include(actor.flipper_id)
+      end
+
+      it "disables feature for specific actor even when globally enabled" do
+        subject.enable
+        subject.explicitly_disable_actor(actor)
+        
+        expect(subject.enabled?).to be(true)
+        expect(subject.enabled?(actor)).to be(false)
+        expect(subject.enabled?(other_actor)).to be(true)
+      end
+
+      it "disables feature for specific actor even when actor gate is enabled" do
+        subject.enable_actor(actor)
+        subject.enable_actor(other_actor)
+        subject.explicitly_disable_actor(actor)
+        
+        expect(subject.enabled?(actor)).to be(false)
+        expect(subject.enabled?(other_actor)).to be(true)
+      end
+
+      it "disables feature for specific actor even when percentage is enabled" do
+        subject.enable_percentage_of_actors(100)
+        subject.explicitly_disable_actor(actor)
+        
+        expect(subject.enabled?(actor)).to be(false)
+        expect(subject.enabled?(other_actor)).to be(true)
+      end
+    end
+
+    describe "#explicitly_disable_group" do
+      let(:admin_actor) { double(:admin_actor, flipper_id: "Admin;1", admin?: true) }
+      let(:regular_actor) { double(:regular_actor, flipper_id: "User;1", admin?: false) }
+
+      it "adds group to disabled groups" do
+        subject.explicitly_disable_group(:admins)
+        expect(subject.explicitly_disabled_groups.map(&:name)).to include(:admins)
+      end
+
+      it "disables feature for group members even when globally enabled" do
+        group # Ensure group is registered
+        subject.enable
+        subject.explicitly_disable_group(:admins)
+        
+        expect(subject.enabled?).to be(true)
+        expect(subject.enabled?(admin_actor)).to be(false)
+        expect(subject.enabled?(regular_actor)).to be(true)
+      end
+
+      it "disables feature for group members even when group is enabled" do
+        subject.enable_group(:admins)
+        subject.explicitly_disable_group(:admins)
+        
+        expect(subject.enabled?(admin_actor)).to be(false)
+        expect(subject.enabled?(regular_actor)).to be(false)
+      end
+    end
+
+    describe "#remove_explicitly_disabled_actor" do
+      it "removes actor from disabled actors" do
+        subject.explicitly_disable_actor(actor)
+        expect(subject.explicitly_disabled_actors).to include(actor.flipper_id)
+        
+        subject.remove_explicitly_disabled_actor(actor)
+        expect(subject.explicitly_disabled_actors).not_to include(actor.flipper_id)
+      end
+
+      it "allows feature for actor after removal" do
+        subject.enable
+        subject.explicitly_disable_actor(actor)
+        expect(subject.enabled?(actor)).to be(false)
+        
+        subject.remove_explicitly_disabled_actor(actor)
+        expect(subject.enabled?(actor)).to be(true)
+      end
+    end
+
+    describe "#remove_explicitly_disabled_group" do
+      let(:admin_actor) { double(:admin_actor, flipper_id: "Admin;1", admin?: true) }
+
+      it "removes group from disabled groups" do
+        subject.explicitly_disable_group(:admins)
+        expect(subject.explicitly_disabled_groups.map(&:name)).to include(:admins)
+        
+        subject.remove_explicitly_disabled_group(:admins)
+        expect(subject.explicitly_disabled_groups.map(&:name)).not_to include(:admins)
+      end
+
+      it "allows feature for group members after removal" do
+        group # Ensure group is registered
+        subject.enable
+        subject.explicitly_disable_group(:admins)
+        expect(subject.enabled?(admin_actor)).to be(false)
+        
+        subject.remove_explicitly_disabled_group(:admins)
+        expect(subject.enabled?(admin_actor)).to be(true)
+      end
+    end
+
+    describe "#enabled? with explicit disables" do
+      let(:admin_actor) { double(:admin_actor, flipper_id: "Admin;1", admin?: true) }
+      let(:regular_actor) { double(:regular_actor, flipper_id: "User;3", admin?: false) }
+
+      it "prioritizes explicit disable over any enabled state" do
+        group # Ensure group is registered
+        subject.enable
+        subject.enable_actor(actor)
+        subject.enable_group(:admins)
+        subject.enable_percentage_of_actors(100)
+        subject.enable_percentage_of_time(100)
+        
+        subject.explicitly_disable_actor(actor)
+        subject.explicitly_disable_group(:admins)
+        
+        expect(subject.enabled?(actor)).to be(false)
+        expect(subject.enabled?(admin_actor)).to be(false)
+        expect(subject.enabled?(regular_actor)).to be(true)
+      end
+
+      it "returns false when both actor and group are explicitly disabled" do
+        group # Ensure group is registered
+        subject.enable
+        subject.explicitly_disable_actor(admin_actor)
+        subject.explicitly_disable_group(:admins)
+        
+        expect(subject.enabled?(admin_actor)).to be(false)
+      end
+    end
+
+    describe "instrumentation" do
+      let(:instrumenter) { Flipper::Instrumenters::Memory.new }
+      subject { described_class.new(:search, adapter, instrumenter: instrumenter) }
+
+      it "instruments explicitly_disable_actor" do
+        subject.explicitly_disable_actor(actor)
+        
+        event = instrumenter.events.last
+        expect(event.name).to eq("feature_operation.flipper")
+        expect(event.payload[:operation]).to eq(:enable)
+        expect(event.payload[:gate_name]).to eq(:disabled_actor)
+        expect(event.payload[:thing]).to eq(Flipper::Types::Actor.wrap(actor))
+      end
+
+      it "instruments remove_explicitly_disabled_actor" do
+        subject.remove_explicitly_disabled_actor(actor)
+        
+        event = instrumenter.events.last
+        expect(event.name).to eq("feature_operation.flipper")
+        expect(event.payload[:operation]).to eq(:disable)
+        expect(event.payload[:gate_name]).to eq(:disabled_actor)
+        expect(event.payload[:thing]).to eq(Flipper::Types::Actor.wrap(actor))
+      end
+
+      it "instruments enabled? check with explicit disable" do
+        subject.enable
+        subject.explicitly_disable_actor(actor)
+        subject.enabled?(actor)
+        
+        event = instrumenter.events.last
+        expect(event.name).to eq("feature_operation.flipper")
+        expect(event.payload[:operation]).to eq(:enabled?)
+        expect(event.payload[:gate_name]).to eq(:explicitly_disabled)
+      end
     end
   end
 end

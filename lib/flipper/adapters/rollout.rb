@@ -50,6 +50,8 @@ module Flipper
           percentage_of_actors: percentage_of_actors,
           percentage_of_time: nil,
           expression: nil,
+          disabled_actors: Set.new,
+          disabled_groups: Set.new,
         }
       end
 

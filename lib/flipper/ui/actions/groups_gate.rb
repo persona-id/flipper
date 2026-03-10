@@ -28,6 +28,10 @@ module Flipper
               feature.enable_group value
             when 'disable'
               feature.disable_group value
+            when 'explicitly_disable'
+              feature.explicitly_disable_group value
+            when 'remove_explicit_disable'
+              feature.remove_explicitly_disabled_group value
             end
 
             redirect_to("/features/#{Flipper::UI::Util.escape feature.key}")

@@ -36,6 +36,10 @@ module Flipper
               feature.enable_actor actor
             when 'disable'
               feature.disable_actor actor
+            when 'explicitly_disable'
+              feature.explicitly_disable_actor actor
+            when 'remove_explicit_disable'
+              feature.remove_explicitly_disabled_actor actor
             end
           end
 

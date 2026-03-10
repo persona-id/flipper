@@ -140,5 +140,85 @@ RSpec.describe Flipper::UI::Actions::GroupsGate do
         end
       end
     end
+
+    context 'explicitly disabling a group' do
+      let(:group_name) { 'admins' }
+
+      before do
+        post 'features/search/groups',
+             { 'value' => group_name, 'operation' => 'explicitly_disable', 'authenticity_token' => token },
+             'rack.session' => session
+      end
+
+      it 'adds item to explicitly disabled groups' do
+        expect(flipper[:search].explicitly_disabled_groups.map(&:name)).to include(:admins)
+      end
+
+      it 'redirects back to feature' do
+        expect(last_response.status).to be(302)
+        expect(last_response.headers['location']).to eq('/features/search')
+      end
+
+      context 'group name contains whitespace' do
+        let(:group_name) { '  admins  ' }
+
+        it 'adds item without whitespace' do
+          expect(flipper[:search].explicitly_disabled_groups.map(&:name)).to include(:admins)
+        end
+      end
+
+      context 'for an unregistered group' do
+        let(:group_name) { 'not_here' }
+
+        it 'redirects back to feature with error' do
+          expect(last_response.status).to be(302)
+          expect(last_response.headers['location']).to eq('/features/search/groups?error=The+group+named+%22not_here%22+has+not+been+registered.')
+        end
+      end
+    end
+
+    context 'removing explicit disable for a group' do
+      let(:group_name) { 'admins' }
+
+      before do
+        flipper[:search].explicitly_disable_group :admins
+        post 'features/search/groups',
+             { 'value' => group_name, 'operation' => 'remove_explicit_disable', 'authenticity_token' => token },
+             'rack.session' => session
+      end
+
+      it 'removes item from explicitly disabled groups' do
+        expect(flipper[:search].explicitly_disabled_groups.map(&:name)).not_to include('admins')
+      end
+
+      it 'redirects back to feature' do
+        expect(last_response.status).to be(302)
+        expect(last_response.headers['location']).to eq('/features/search')
+      end
+
+      context 'group name contains whitespace' do
+        let(:group_name) { '  admins  ' }
+
+        before do
+          flipper[:search].explicitly_disable_group :admins
+          post 'features/search/groups',
+               { 'value' => group_name, 'operation' => 'remove_explicit_disable', 'authenticity_token' => token },
+               'rack.session' => session
+        end
+
+        it 'removes item without whitespace' do
+          expect(flipper[:search].explicitly_disabled_groups.map(&:name)).not_to include('admins')
+        end
+      end
+
+      context 'for an unregistered group' do
+        let(:group_name) { 'not_here' }
+
+        it 'redirects back to feature with error' do
+          expect(last_response.status).to be(302)
+          expect(last_response.headers['location']).to eq('/features/search/groups?error=The+group+named+%22not_here%22+has+not+been+registered.')
+        end
+      end
+    end
   end
 end

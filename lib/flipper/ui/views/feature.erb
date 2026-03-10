@@ -83,14 +83,24 @@
               </div>
               <div class="col col-auto">
                 <% if write_allowed? %>
-                  <form action="<%= script_name %>/features/<%= Flipper::UI::Util.escape @feature.key %>/actors" method="post">
-                    <%== csrf_input_tag %>
-                    <input type="hidden" name="operation" value="disable">
-                    <input type="hidden" name="value" value="<%= item %>">
-                    <button type="submit" value="Disable" class="btn btn-outline-danger" data-bs-toggle="tooltip" title="Disable <%= item %>" data-bs-placement="left">
-                      Remove
-                    </button>
-                  </form>
+                  <div class="btn-group">
+                    <form action="<%= script_name %>/features/<%= Flipper::UI::Util.escape @feature.key %>/actors" method="post" class="d-inline">
+                      <%== csrf_input_tag %>
+                      <input type="hidden" name="operation" value="explicitly_disable">
+                      <input type="hidden" name="value" value="<%= item %>">
+                      <button type="submit" value="ExplicitlyDisable" class="btn btn-outline-warning" data-bs-toggle="tooltip" title="Explicitly disable <%= item %> (will be disabled even if other gates enable)" data-bs-placement="left">
+                        Block
+                      </button>
+                    </form>
+                    <form action="<%= script_name %>/features/<%= Flipper::UI::Util.escape @feature.key %>/actors" method="post" class="d-inline">
+                      <%== csrf_input_tag %>
+                      <input type="hidden" name="operation" value="disable">
+                      <input type="hidden" name="value" value="<%= item %>">
+                      <button type="submit" value="Disable" class="btn btn-outline-danger" data-bs-toggle="tooltip" title="Remove <%= item %> from enabled actors" data-bs-placement="left">
+                        Remove
+                      </button>
+                    </form>
+                  </div>
                 <% end %>
               </div>
             </div>
@@ -150,19 +160,31 @@
               </div>
               <div class="col col-auto">
                 <% if write_allowed? %>
-                  <form action="<%= script_name %>/features/<%= Flipper::UI::Util.escape @feature.key %>/groups" method="post">
-                    <%== csrf_input_tag %>
-                    <input type="hidden" name="operation" value="disable">
-                    <input type="hidden" name="value" value="<%= item %>">
-                    <button type="submit" value="Disable" class="btn btn-outline-danger" data-bs-toggle="tooltip" title="Disable <%= item %>" data-bs-placement="left">
-                      Remove
-                    </button>
-                  </form>
+                  <div class="btn-group">
+                    <form action="<%= script_name %>/features/<%= Flipper::UI::Util.escape @feature.key %>/groups" method="post" class="d-inline">
+                      <%== csrf_input_tag %>
+                      <input type="hidden" name="operation" value="explicitly_disable">
+                      <input type="hidden" name="value" value="<%= item %>">
+                      <button type="submit" value="ExplicitlyDisable" class="btn btn-outline-warning" data-bs-toggle="tooltip" title="Explicitly disable <%= item %> (will be disabled even if otherwise enabled)" data-bs-placement="left">
+                        Block
+                      </button>
+                    </form>
+                    <form action="<%= script_name %>/features/<%= Flipper::UI::Util.escape @feature.key %>/groups" method="post" class="d-inline">
+                      <%== csrf_input_tag %>
+                      <input type="hidden" name="operation" value="disable">
+                      <input type="hidden" name="value" value="<%= item %>">
+                      <button type="submit" value="Disable" class="btn btn-outline-danger" data-bs-toggle="tooltip" title="Remove <%= item %> from enabled groups" data-bs-placement="left">
+                        Remove
+                      </button>
+                    </form>
+                  </div>
                 <% end %>
               </div>
             </div>
           </div>
         <% end %>
+
+
 
         <%# % of Actors %>
         <div class="js-toggle-container">
@@ -244,6 +266,143 @@
               </div>
             </div>
           <% end %>
+        </div>
+      <% end %>
+
+      <%# Explicitly Disabled Groups Info and Form - Always visible even when feature is fully enabled %>
+      <div class="card-body border-bottom">
+        <div class="row align-items-center js-toggle-container">
+          <div class="col col-me-auto toggle-block-when-off">
+            <h6 class="m-0">
+              <strong class="<%= "text-muted" if @feature.explicitly_disabled_groups.empty? %>">
+                <% if @feature.explicitly_disabled_groups.count > 0 %>
+                  Explicitly disabled for <%= Util.pluralize @feature.explicitly_disabled_groups.count, 'group', 'groups' %>
+                <% else %>
+                  No groups explicitly disabled
+                <% end %>
+              </strong>
+            </h6>
+          </div>
+          <% if write_allowed? %>
+            <div class="col col-auto toggle-block-when-off">
+              <button class="btn btn-outline-danger js-toggle-trigger" data-bs-toggle="collapse" data-bs-target="#disable-group">Explicitly disable group</button>
+            </div>
+            <div class="col collapse toggle-block-when-on">
+              <% registered_groups = Flipper.groups %>
+              <% if registered_groups.empty? %>
+                No groups registered.
+              <% else %>
+                <form action="<%= script_name %>/features/<%= Flipper::UI::Util.escape @feature.key %>/groups" method="post" class="row">
+                  <%== csrf_input_tag %>
+                  <input type="hidden" name="operation" value="explicitly_disable">
+                  <div class="col">
+                    <select name="value" class="form-select">
+                      <option value="">Select a group to disable...</option>
+                      <% registered_groups.sort_by(&:name).each do |group| %>
+                        <option value="<%= group.name %>"><%= group.name %></option>
+                      <% end %>
+                    </select>
+                  </div>
+                  <div class="col-auto"><input type="submit" value="Disable Group" class="btn btn-danger btn"></div>
+                </form>
+              <% end %>
+            </div>
+            <div class="col col-auto toggle-block-when-on">
+              <button type="button" class="btn btn-outline-secondary js-toggle-trigger">Cancel</button>
+            </div>
+          <% end %>
+        </div>
+      </div>
+
+      <%# Explicitly Disabled Groups list %>
+      <% @feature.explicitly_disabled_groups.each do |group| %>
+        <div class="card-body bg-danger-subtle border-bottom py-3">
+          <div class="row align-items-center">
+            <div class="col col-me-auto ps-md-5">
+              <h6 class="m-0 text-danger">
+                <strong>DISABLED:</strong> <%= group.name %>
+              </h6>
+            </div>
+            <div class="col col-auto">
+              <% if write_allowed? %>
+                <form action="<%= script_name %>/features/<%= Flipper::UI::Util.escape @feature.key %>/groups" method="post">
+                  <%== csrf_input_tag %>
+                  <input type="hidden" name="operation" value="remove_explicit_disable">
+                  <input type="hidden" name="value" value="<%= group.name %>">
+                  <button type="submit" value="Enable" class="btn btn-outline-success" data-bs-toggle="tooltip" title="Remove explicit disable for <%= group.name %>" data-bs-placement="left">
+                    Remove Disable
+                  </button>
+                </form>
+              <% end %>
+            </div>
+          </div>
+        </div>
+      <% end %>
+
+      <%# Explicitly Disabled Actors Info and Form - Always visible even when feature is fully enabled %>
+      <div class="card-body border-bottom">
+        <div class="row align-items-center js-toggle-container">
+          <div class="col col-me-auto toggle-block-when-off">
+            <h6 class="m-0">
+              <strong class="<%= "text-muted" if @feature.explicitly_disabled_actors.empty? %>">
+                <% if @feature.explicitly_disabled_actors.count > 0 %>
+                  Explicitly disabled for <%= Util.pluralize @feature.explicitly_disabled_actors.count, 'actor', 'actors' %>
+                <% else %>
+                  No actors explicitly disabled
+                <% end %>
+              </strong>
+            </h6>
+          </div>
+          <% if write_allowed? %>
+            <div class="col col-auto toggle-block-when-off">
+              <button class="btn btn-outline-danger js-toggle-trigger" data-bs-toggle="collapse" data-bs-target="#disable-actor">Explicitly disable actor</button>
+            </div>
+            <div class="col toggle-block-when-on">
+              <form action="<%= script_name %>/features/<%= Flipper::UI::Util.escape @feature.key %>/actors" method="post" class="row">
+                <%== csrf_input_tag %>
+                <input type="hidden" name="operation" value="explicitly_disable">
+                <div class="col">
+                  <input type="text" name="value" placeholder="<%= Flipper::UI.configuration.add_actor_placeholder %>" class="form-control">
+                </div>
+                <div class="col-auto">
+                  <input type="submit" value="Disable Actor" class="btn btn-danger">
+                </div>
+              </form>
+            </div>
+            <div class="col col-auto toggle-block-when-on">
+              <button type="button" class="btn btn-outline-secondary js-toggle-trigger">Cancel</button>
+            </div>
+          <% end %>
+        </div>
+      </div>
+
+      <%# Explicitly Disabled Actors list %>
+      <% @feature.explicitly_disabled_actors.each do |item| %>
+        <div class="card-body bg-danger-subtle border-bottom py-3">
+          <div class="row align-items-center">
+            <div class="col col-me-auto ps-md-5">
+              <h6 class="m-0 text-danger">
+                <strong>DISABLED:</strong>
+                <% if Flipper::UI::Util.present?(@feature.actor_names[item]) %>
+                  <%== Sanitize.fragment("#{@feature.actor_names[item]} (#{item})", Sanitize::Config::BASIC) %>
+                <% else %>
+                  <%= item %>
+                <% end %>
+              </h6>
+            </div>
+            <div class="col col-auto">
+              <% if write_allowed? %>
+                <form action="<%= script_name %>/features/<%= Flipper::UI::Util.escape @feature.key %>/actors" method="post">
+                  <%== csrf_input_tag %>
+                  <input type="hidden" name="operation" value="remove_explicit_disable">
+                  <input type="hidden" name="value" value="<%= item %>">
+                  <button type="submit" value="Enable" class="btn btn-outline-success" data-bs-toggle="tooltip" title="Remove explicit disable for <%= item %>" data-bs-placement="left">
+                    Remove Disable
+                  </button>
+                </form>
+              <% end %>
+            </div>
+          </div>
         </div>
       <% end %>
 

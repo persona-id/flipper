@@ -197,5 +197,105 @@ RSpec.describe Flipper::UI::Actions::ActorsGate do
         end
       end
     end
+
+    context 'explicitly disabling an actor' do
+      let(:value) { 'User;6' }
+      let(:multi_value) { 'User;5, User;7, User;9, User;12' }
+
+      before do
+        post 'features/search/actors',
+             { 'value' => value, 'operation' => 'explicitly_disable', 'authenticity_token' => token },
+             'rack.session' => session
+      end
+
+      it 'adds item to explicitly disabled actors' do
+        expect(flipper[:search].explicitly_disabled_actors).to include(value)
+      end
+
+      it 'adds item to multiple explicitly disabled actors' do
+        post 'features/search/actors',
+             { 'value' => multi_value, 'operation' => 'explicitly_disable', 'authenticity_token' => token },
+             'rack.session' => session
+
+        expect(flipper[:search].explicitly_disabled_actors).to include('User;5')
+        expect(flipper[:search].explicitly_disabled_actors).to include('User;7')
+        expect(flipper[:search].explicitly_disabled_actors).to include('User;9')
+        expect(flipper[:search].explicitly_disabled_actors).to include('User;12')
+      end
+
+      it 'redirects back to feature' do
+        expect(last_response.status).to be(302)
+        expect(last_response.headers['location']).to eq('/features/search')
+      end
+
+      context 'value contains whitespace' do
+        let(:value) { '  User;6  ' }
+
+        it 'adds item without whitespace' do
+          expect(flipper[:search].explicitly_disabled_actors).to include('User;6')
+        end
+      end
+
+      context 'for an invalid actor value' do
+        context 'empty value' do
+          let(:value) { '' }
+
+          it 'redirects back to feature with error' do
+            expect(last_response.status).to be(302)
+            expect(last_response.headers['location']).to eq('/features/search/actors?error=%22%22+is+not+a+valid+actor+value.')
+          end
+        end
+      end
+    end
+
+    context 'removing explicit disable for an actor' do
+      let(:value) { 'User;6' }
+      let(:multi_value) { 'User;5, User;7, User;9, User;12' }
+
+      before do
+        flipper[:search].explicitly_disable_actor Flipper::Actor.new(value)
+        post 'features/search/actors',
+             { 'value' => value, 'operation' => 'remove_explicit_disable', 'authenticity_token' => token },
+             'rack.session' => session
+      end
+
+      it 'removes item from explicitly disabled actors' do
+        expect(flipper[:search].explicitly_disabled_actors).not_to include(value)
+      end
+
+      it 'removes item from multiple explicitly disabled actors' do
+        multi_value.split(',').map(&:strip).each do |value|
+          flipper[:search].explicitly_disable_actor Flipper::Actor.new(value)
+        end
+
+        post 'features/search/actors',
+             { 'value' => multi_value, 'operation' => 'remove_explicit_disable', 'authenticity_token' => token },
+             'rack.session' => session
+
+        multi_value.split(',').map(&:strip).each do |v|
+          expect(flipper[:search].explicitly_disabled_actors).not_to include(v)
+        end
+      end
+
+      it 'redirects back to feature' do
+        expect(last_response.status).to be(302)
+        expect(last_response.headers['location']).to eq('/features/search')
+      end
+
+      context 'value contains whitespace' do
+        let(:value) { '  User;6  ' }
+
+        before do
+          flipper[:search].explicitly_disable_actor Flipper::Actor.new('User;6')
+          post 'features/search/actors',
+               { 'value' => value, 'operation' => 'remove_explicit_disable', 'authenticity_token' => token },
+               'rack.session' => session
+        end
+
+        it 'removes item without whitespace' do
+          expect(flipper[:search].explicitly_disabled_actors).not_to include('User;6')
+        end
+      end
+    end
   end
 end

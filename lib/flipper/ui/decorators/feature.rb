@@ -36,7 +36,24 @@ module Flipper
         end
 
         def gates_in_words
-          return "Fully Enabled" if feature.boolean_value
+          # Check if feature is fully enabled but has explicitly disabled actors/groups
+          if feature.boolean_value
+            disabled_statuses = []
+            
+            if feature.explicitly_disabled_actors.count > 0
+              disabled_statuses << %Q(<span data-toggle="tooltip" data-placement="bottom" title="#{Util.to_sentence(feature.explicitly_disabled_actors.to_a)}">) + Util.pluralize(feature.explicitly_disabled_actors.count, 'disabled actor', 'disabled actors') + "</span>"
+            end
+
+            if feature.explicitly_disabled_groups.count > 0
+              disabled_statuses << %Q(<span data-toggle="tooltip" data-placement="bottom" title="#{Util.to_sentence(feature.explicitly_disabled_groups.map(&:name).to_a)}">) + Util.pluralize(feature.explicitly_disabled_groups.count, 'disabled group', 'disabled groups') + "</span>"
+            end
+
+            if disabled_statuses.empty?
+              return "Fully Enabled"
+            else
+              return "Fully Enabled, except #{Util.to_sentence(disabled_statuses)}"
+            end
+          end
 
           statuses = []
 
@@ -56,7 +73,18 @@ module Flipper
             statuses << "#{feature.percentage_of_time_value}% of time"
           end
 
-          Util.to_sentence(statuses)
+          disabled_statuses = []
+          
+          if feature.explicitly_disabled_actors.count > 0
+            disabled_statuses << %Q(<span data-toggle="tooltip" data-placement="bottom" title="#{Util.to_sentence(feature.explicitly_disabled_actors.to_a)}">) + Util.pluralize(feature.explicitly_disabled_actors.count, 'disabled actor', 'disabled actors') + "</span>"
+          end
+
+          if feature.explicitly_disabled_groups.count > 0
+            disabled_statuses << %Q(<span data-toggle="tooltip" data-placement="bottom" title="#{Util.to_sentence(feature.explicitly_disabled_groups.map(&:name).to_a)}">) + Util.pluralize(feature.explicitly_disabled_groups.count, 'disabled group', 'disabled groups') + "</span>"
+          end
+
+          all_statuses = statuses + disabled_statuses
+          Util.to_sentence(all_statuses)
         end
 
         def gate_state_title
